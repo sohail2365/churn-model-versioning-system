@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Model Control — Churn Prediction</title>
+<style>
+  :root {
+    --bg: #FAFAF8;
+    --surface: #FFFFFF;
+    --ink: #1C1C1E;
+    --muted: #6B6B6B;
+    --active: #2D6A4F;
+    --active-bg: #EAF3EE;
+    --alert: #B3261E;
+    --amber: #8A6D3B;
+    --amber-bg: #F7F0E4;
+    --border: #E5E3DD;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, "Segoe UI", sans-serif;
+    background-color: var(--bg);
+    background-image: radial-gradient(circle at 1px 1px, rgba(0,0,0,0.035) 1px, transparent 0);
+    background-size: 22px 22px;
+    color: var(--ink);
+    min-height: 100vh;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    background-color: rgba(255,255,255,0.7);
+    backdrop-filter: blur(6px);
+  }
+
+  header h1 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .conn-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .conn-status .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--muted);
+  }
+
+  .conn-status.ok .dot { background-color: var(--active); }
+  .conn-status.err .dot { background-color: var(--alert); }
+
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .panel {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px 28px;
+  }
+
+  .panel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 18px;
+  }
+
+  /* Version table */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th {
+    text-align: left;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  td {
+    padding: 14px 12px;
+    font-size: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  tr.active-row {
+    background-color: var(--active-bg);
+  }
+
+  .version-tag {
+    font-family: "IBM Plex Mono", monospace;
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .metric-num {
+    font-family: "IBM Plex Mono", monospace;
+  }
+
+  .live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: var(--active);
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 20px;
+  }
+
+  .live-badge .pulse-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: white;
+    animation: pulse-white 1.6s infinite;
+  }
+
+  @keyframes pulse-white {
+    0% { box-shadow: 0 0 0 0 rgba(255,255,255,0.5); }
+    70% { box-shadow: 0 0 0 5px rgba(255,255,255,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+  }
+
+  .switch-btn {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .switch-btn:hover:not(:disabled) { background-color: var(--bg); }
+  .switch-btn:disabled { opacity: 0.35; cursor: default; }
+
+  /* A/B section */
+  .ab-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  .ab-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+  }
+
+  .ab-card .ab-version {
+    font-family: "IBM Plex Mono", monospace;
+    font-weight: 700;
+    font-size: 15px;
+    margin-bottom: 12px;
+  }
+
+  .ab-bar-track {
+    height: 8px;
+    border-radius: 4px;
+    background-color: var(--bg);
+    overflow: hidden;
+    margin: 10px 0;
+  }
+
+  .ab-bar-fill {
+    height: 100%;
+    background-color: var(--amber);
+    border-radius: 4px;
+    transition: width 0.4s ease;
+  }
+
+  .ab-stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .ab-stat-row .val {
+    font-family: "IBM Plex Mono", monospace;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .test-panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+
+  .test-panel .form-side, .test-panel .result-side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .form-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .form-row label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .form-row select, .form-row input {
+    font-family: inherit;
+    font-size: 13px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .predict-btn {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px;
+    border-radius: 6px;
+    border: none;
+    background-color: var(--ink);
+    color: white;
+    cursor: pointer;
+    margin-top: 6px;
+  }
+
+  .predict-btn:hover { background-color: #333; }
+  .predict-btn:disabled { opacity: 0.5; cursor: default; }
+
+  .result-box {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+    justify-content: center;
+    min-height: 180px;
+    text-align: center;
+  }
+
+  .result-empty { color: var(--muted); font-size: 13px; }
+
+  .result-verdict {
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .result-verdict.yes { color: var(--alert); }
+  .result-verdict.no { color: var(--active); }
+
+  .result-prob {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .result-model {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  footer {
+    text-align: right;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 20px 32px 32px;
+    line-height: 1.5;
+  }
+
+  footer .org { font-weight: 600; color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Model Control</h1>
+  <div class="conn-status" id="conn-status">
+    <span class="dot"></span>
+    <span id="conn-text">Connecting…</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Model Versions</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Version</th>
+          <th>Description</th>
+          <th>Accuracy</th>
+          <th>Precision</th>
+          <th>Recall</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="versions-tbody">
+        <tr><td colspan="6" style="color: var(--muted);">Loading versions…</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>A/B Comparison — v1 vs v3</h2>
+    <div class="ab-grid" id="ab-grid">
+      <div class="ab-card">
+        <div class="ab-version">v1</div>
+        <div class="ab-stat-row"><span>Requests</span><span class="val" id="ab-v1-count">0</span></div>
+        <div class="ab-bar-track"><div class="ab-bar-fill" id="ab-v1-bar" style="width:0%"></div></div>
+        <div class="ab-stat-row"><span>Predicted "Yes"</span><span class="val" id="ab-v1-yes">0</span></div>
+      </div>
+      <div class="ab-card">
+        <div class="ab-version">v3</div>
+        <div class="ab-stat-row"><span>Requests</span><span class="val" id="ab-v3-count">0</span></div>
+        <div class="ab-bar-track"><div class="ab-bar-fill" id="ab-v3-bar" style="width:0%"></div></div>
+        <div class="ab-stat-row"><span>Predicted "Yes"</span><span class="val" id="ab-v3-yes">0</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Test a Prediction</h2>
+    <div class="test-panel">
+      <div class="form-side">
+        <div class="form-grid">
+          <div class="form-row">
+            <label>Gender</label>
+            <select id="in-gender"><option>Female</option><option>Male</option></select>
+          </div>
+          <div class="form-row">
+            <label>Senior Citizen</label>
+            <select id="in-senior"><option value="0">No</option><option value="1">Yes</option></select>
+          </div>
+          <div class="form-row">
+            <label>Tenure (months)</label>
+            <input type="number" id="in-tenure" value="12">
+          </div>
+          <div class="form-row">
+            <label>Contract</label>
+            <select id="in-contract"><option>Month-to-month</option><option>One year</option><option>Two year</option></select>
+          </div>
+          <div class="form-row">
+            <label>Monthly Charges</label>
+            <input type="number" id="in-monthly" value="70">
+          </div>
+          <div class="form-row">
+            <label>Total Charges</label>
+            <input type="number" id="in-total" value="840">
+          </div>
+          <div class="form-row">
+            <label>Internet Service</label>
+            <select id="in-internet"><option>DSL</option><option>Fiber optic</option><option>No</option></select>
+          </div>
+          <div class="form-row">
+            <label>Payment Method</label>
+            <select id="in-payment">
+              <option>Electronic check</option>
+              <option>Mailed check</option>
+              <option>Bank transfer (automatic)</option>
+              <option>Credit card (automatic)</option>
+            </select>
+          </div>
+        </div>
+        <button class="predict-btn" id="predict-btn">Run prediction (active version)</button>
+      </div>
+      <div class="result-side">
+        <div class="result-box" id="result-box">
+          <span class="result-empty">Run a prediction to see the result</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="org">NexERA AI Solutions</div>
+  <div>Sohail Sandhu--Contact: +923411744746</div>
+</footer>
+
+<script>
+  const API_BASE = "http://127.0.0.1:8000";
+  const connStatus = document.getElementById('conn-status');
+  const connText = document.getElementById('conn-text');
+
+  let activeVersion = null;
+  let versionMeta = {};
+
+  async function fetchVersions() {
+    try {
+      const res = await fetch(`${API_BASE}/versions`);
+      const data = await res.json();
+      activeVersion = data.active_version;
+      versionMeta = data.available_versions;
+      connStatus.className = 'conn-status ok';
+      connText.textContent = 'Connected';
+      renderVersionsTable();
+    } catch (err) {
+      connStatus.className = 'conn-status err';
+      connText.textContent = 'Backend unreachable';
+    }
+  }
+
+  function renderVersionsTable() {
+    const tbody = document.getElementById('versions-tbody');
+    tbody.innerHTML = '';
+    Object.values(versionMeta).forEach(v => {
+      const isActive = v.version === activeVersion;
+      const row = document.createElement('tr');
+      if (isActive) row.className = 'active-row';
+      row.innerHTML = `
+        <td><span class="version-tag">${v.version}</span></td>
+        <td>${v.description}</td>
+        <td class="metric-num">${(v.accuracy*100).toFixed(1)}%</td>
+        <td class="metric-num">${(v.precision*100).toFixed(1)}%</td>
+        <td class="metric-num">${(v.recall*100).toFixed(1)}%</td>
+        <td>${isActive
+              ? '<span class="live-badge"><span class="pulse-dot"></span>ACTIVE</span>'
+              : `<button class="switch-btn" data-version="${v.version}">Make active</button>`}
+        </td>
+      `;
+      tbody.appendChild(row);
+    });
+
+    document.querySelectorAll('.switch-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchVersion(btn.dataset.version));
+    });
+  }
+
+  async function switchVersion(version) {
+    try {
+      await fetch(`${API_BASE}/set-active-version`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version })
+      });
+      await fetchVersions();
+    } catch (err) {
+      console.error('Failed to switch version:', err);
+    }
+  }
+
+  async function fetchAbStats() {
+    try {
+      const res = await fetch(`${API_BASE}/ab-stats`);
+      const data = await res.json();
+      const total = (data.v1?.count || 0) + (data.v3?.count || 0);
+
+      document.getElementById('ab-v1-count').textContent = data.v1?.count || 0;
+      document.getElementById('ab-v1-yes').textContent = data.v1?.predictions_yes || 0;
+      document.getElementById('ab-v3-count').textContent = data.v3?.count || 0;
+      document.getElementById('ab-v3-yes').textContent = data.v3?.predictions_yes || 0;
+
+      const v1Pct = total ? ((data.v1?.count || 0) / total) * 100 : 0;
+      const v3Pct = total ? ((data.v3?.count || 0) / total) * 100 : 0;
+      document.getElementById('ab-v1-bar').style.width = v1Pct + '%';
+      document.getElementById('ab-v3-bar').style.width = v3Pct + '%';
+    } catch (err) {
+      // silent - connection status already shown above
+    }
+  }
+
+  function buildCustomerPayload() {
+    return {
+      gender: document.getElementById('in-gender').value,
+      SeniorCitizen: parseInt(document.getElementById('in-senior').value),
+      Partner: "No",
+      Dependents: "No",
+      tenure: parseInt(document.getElementById('in-tenure').value),
+      PhoneService: "Yes",
+      MultipleLines: "No",
+      OnlineSecurity: "No",
+      OnlineBackup: "No",
+      DeviceProtection: "No",
+      TechSupport: "No",
+      StreamingTV: "No",
+      StreamingMovies: "No",
+      PaperlessBilling: "Yes",
+      MonthlyCharges: parseFloat(document.getElementById('in-monthly').value),
+      TotalCharges: parseFloat(document.getElementById('in-total').value),
+      InternetService: document.getElementById('in-internet').value,
+      Contract: document.getElementById('in-contract').value,
+      PaymentMethod: document.getElementById('in-payment').value
+    };
+  }
+
+  document.getElementById('predict-btn').addEventListener('click', async () => {
+    const btn = document.getElementById('predict-btn');
+    const resultBox = document.getElementById('result-box');
+    btn.disabled = true;
+    btn.textContent = 'Running…';
+
+    try {
+      const res = await fetch(`${API_BASE}/predict`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildCustomerPayload())
+      });
+      const data = await res.json();
+      const isYes = data.churn_prediction === 'Yes';
+
+      resultBox.innerHTML = `
+        <div class="result-verdict ${isYes ? 'yes' : 'no'}">${isYes ? 'Likely to churn' : 'Likely to stay'}</div>
+        <div class="result-prob">churn probability: ${(data.churn_probability * 100).toFixed(1)}%</div>
+        <div class="result-model">model used: ${data.model_used}</div>
+      `;
+    } catch (err) {
+      resultBox.innerHTML = `<span class="result-empty">Prediction failed — check backend connection</span>`;
+    }
+
+    btn.disabled = false;
+    btn.textContent = 'Run prediction (active version)';
+  });
+
+  // Initial load + polling
+  fetchVersions();
+  fetchAbStats();
+  setInterval(fetchAbStats, 2000);
+</script>
+
+</body>
+</html>

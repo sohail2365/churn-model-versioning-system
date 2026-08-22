@@ -1,0 +1,26 @@
+{
+  "v1": {
+    "version": "v1",
+    "description": "Logistic Regression baseline",
+    "accuracy": 0.788,
+    "precision": 0.616,
+    "recall": 0.532,
+    "trained_on": "2026-08-21 05:20:01"
+  },
+  "v2": {
+    "version": "v2",
+    "description": "Random Forest default params",
+    "accuracy": 0.776,
+    "precision": 0.601,
+    "recall": 0.46,
+    "trained_on": "2026-08-21 05:20:01"
+  },
+  "v3": {
+    "version": "v3",
+    "description": "Random Forest tuned (max_depth=6, class_weight=balanced) - highest recall",
+    "accuracy": 0.74,
+    "precision": 0.506,
+    "recall": 0.754,
+    "trained_on": "2026-08-21 05:20:01"
+  }
+}
